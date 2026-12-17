@@ -1,0 +1,197 @@
+EXPERIMENT 6 – FLASK WEB APP AND POSTGRESQL USING DOCKER COMPOSE
+
+Step 1: Navigate to Experiment 6 directory
+
+cd ~/Devops/Exp6
+
+Step 2: Create Flask application
+
+nano app.py
+
+Paste:
+
+from flask import Flask, request, redirect, render_template_string
+import psycopg2
+import os
+
+app = Flask(__name__)
+
+def get_db():
+    return psycopg2.connect(
+        host=os.getenv("DB_HOST", "db"),
+        database=os.getenv("POSTGRES_DB", "students"),
+        user=os.getenv("POSTGRES_USER", "admin"),
+        password=os.getenv("POSTGRES_PASSWORD", "admin123")
+    )
+
+def init_db():
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS students (
+            id SERIAL PRIMARY KEY,
+            name VARCHAR(100),
+            department VARCHAR(100)
+        )
+    """)
+    conn.commit()
+    cur.close()
+    conn.close()
+
+@app.route('/', methods=['GET', 'POST'])
+def home():
+    if request.method == 'POST':
+        name = request.form['name']
+        department = request.form['department']
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute(
+            "INSERT INTO students (name, department) VALUES (%s, %s)",
+            (name, department)
+        )
+        conn.commit()
+        cur.close()
+        conn.close()
+        return redirect('/')
+
+    return render_template_string("""
+        <h1>Student Management System</h1>
+        <form method="POST">
+            Name: <input name="name" required><br><br>
+            Department: <input name="department" required><br><br>
+            <button type="submit">Add Student</button>
+        </form>
+        <br><a href="/students">View Students</a>
+    """)
+
+@app.route('/students')
+def students():
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT * FROM students ORDER BY id")
+    records = cur.fetchall()
+    cur.close()
+    conn.close()
+
+    return render_template_string("""
+        <h1>Student Records</h1>
+        <table border="1">
+        <tr><th>ID</th><th>Name</th><th>Department</th></tr>
+        {% for s in records %}
+        <tr><td>{{s[0]}}</td><td>{{s[1]}}</td><td>{{s[2]}}</td></tr>
+        {% endfor %}
+        </table>
+        <br><a href="/">Go Back</a>
+    """, records=records)
+
+if __name__ == '__main__':
+    init_db()
+    app.run(host='0.0.0.0', port=5000)
+
+Save: "CTRL + O" → Enter → "CTRL + X".
+
+Step 3: Create requirements.txt
+
+nano requirements.txt
+
+Paste:
+
+flask
+psycopg2-binary
+
+Save and exit.
+
+Step 4: Create Dockerfile
+
+nano Dockerfile
+
+Paste:
+
+FROM python:3.12-slim
+
+WORKDIR /app
+
+COPY requirements.txt .
+
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY app.py .
+
+EXPOSE 5000
+
+CMD ["python", "app.py"]
+
+Save and exit.
+
+Step 5: Create docker-compose.yml
+
+nano docker-compose.yml
+
+Paste:
+
+services:
+  web:
+    build: .
+    container_name: flask-web
+    ports:
+      - "5000:5000"
+    environment:
+      DB_HOST: db
+      POSTGRES_DB: students
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: admin123
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:16
+    container_name: postgres-db
+    environment:
+      POSTGRES_DB: students
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: admin123
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin -d students"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres_data:
+
+Save and exit.
+
+Step 6: Verify files
+
+ls
+
+Step 7: Build and start containers
+
+docker compose up -d
+
+Step 8: Verify containers
+
+docker compose ps
+
+Step 9: Test the web application
+
+curl http://localhost:5000
+
+Step 10: View container logs
+
+docker compose logs
+
+Step 11: Stop containers
+
+docker compose down
+
+Step 12: Stop containers and delete database volume (optional reset)
+
+docker compose down -v
+
+RESULT
+
+The Flask web application and PostgreSQL database were successfully deployed and orchestrated using Docker Compose. Student records can be added and viewed through the web application.
